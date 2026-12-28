@@ -8,9 +8,12 @@ import json
 import os
 import sys
 from datetime import datetime
+from time import monotonic
 from urllib.parse import urlencode, urlparse, urlunparse
 
 import websockets
+
+HEARTBEAT_INTERVAL = 20
 
 
 def _log(message: str) -> None:
@@ -139,11 +142,17 @@ async def _run() -> None:
             async with websockets.connect(control_url, open_timeout=15) as ws:
                 backoff = 1
                 _log("Connected to Gateway Broker")
+                # Dials and acknowledgements must not reset the heartbeat timer.
+                next_heartbeat = monotonic() + HEARTBEAT_INTERVAL
                 while True:
-                    try:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=20)
-                    except asyncio.TimeoutError:
+                    remaining = next_heartbeat - monotonic()
+                    if remaining <= 0:
                         await ws.send(json.dumps({"type": "heartbeat"}))
+                        next_heartbeat = monotonic() + HEARTBEAT_INTERVAL
+                        continue
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
+                    except asyncio.TimeoutError:
                         continue
                     if isinstance(raw, bytes):
                         raw = raw.decode("utf-8")
