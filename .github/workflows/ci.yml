@@ -13,3 +13,5 @@ jobs:
         uses: actions/checkout@v4
       - name: Build image
         run: docker build -t higent-gateway-connector:ci .
+      - name: Run agent tests
+        run: docker run --rm -v "$PWD/test_agent.py:/app/test_agent.py:ro" higent-gateway-connector:ci python -m unittest -v
